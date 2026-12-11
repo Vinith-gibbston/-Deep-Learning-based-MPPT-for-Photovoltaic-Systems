@@ -1,0 +1,101 @@
+
+#include <xc.h>
+#include <stdint.h>
+
+#define _XTAL_FREQ 20000000
+
+// PWM Configuration
+#define PWM_MAX 1023
+#define PWM_MIN 0
+
+// MPPT Parameters
+float Vin = 18.0;
+float Vout = 36.0;
+float Iin = 2.0;
+
+float duty = 0.50;
+float step = 0.01;
+
+// PWM Duty Update Function
+void PWM_Update(unsigned int duty1, unsigned int duty2)
+{
+    // Phase 1 PWM
+    CCPR1L = duty1 >> 2;
+    CCP1CONbits.DC1B = duty1 & 0x03;
+
+    // Phase 2 PWM
+    CCPR2L = duty2 >> 2;
+    CCP2CONbits.DC2B = duty2 & 0x03;
+}
+
+// Initialize PWM
+void PWM_Init(void)
+{
+    TRISCbits.TRISC2 = 0;
+    TRISCbits.TRISC1 = 0;
+
+    PR2 = 249;
+
+    CCP1CON = 0x0C;
+    CCP2CON = 0x0C;
+
+    T2CON = 0x04;
+
+    PWM_Update(512, 512);
+}
+
+// Basic MPPT Control
+void MPPT_Control(void)
+{
+    static float previous_power = 0;
+    static float previous_voltage = 0;
+
+    float power = Vin * Iin;
+
+    if (power > previous_power)
+    {
+        if (Vin > previous_voltage)
+            duty -= step;
+        else
+            duty += step;
+    }
+    else
+    {
+        if (Vin > previous_voltage)
+            duty += step;
+        else
+            duty -= step;
+    }
+
+    if (duty > 0.90)
+        duty = 0.90;
+
+    if (duty < 0.10)
+        duty = 0.10;
+
+    previous_power = power;
+    previous_voltage = Vin;
+}
+
+// Main Function
+void main(void)
+{
+    unsigned int pwm_value;
+
+    PWM_Init();
+
+    while(1)
+    {
+        // Read PV voltage and current from sensors
+        // Update Vin and Iin using ADC readings
+
+        MPPT_Control();
+
+        pwm_value = (unsigned int)(duty * PWM_MAX);
+
+        // 180-degree phase-shifted PWM
+        PWM_Update(pwm_value, pwm_value);
+
+        __delay_ms(10);
+    }
+}
